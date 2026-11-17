@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VDP for Word</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font:14px/1.35 Calibri,"Segoe UI",Arial,sans-serif;color:#111;background:#fff;-webkit-font-smoothing:antialiased}
+  header{display:flex;align-items:flex-end;gap:10px;padding:18px 16px 14px}
+  header svg{width:58px;height:auto;display:block}
+  header span{font:700 13px/1 "Century Gothic","Segoe UI",Arial,sans-serif;padding-bottom:9px}
+  main{padding:0 16px 84px}
+  h2{font:700 13px/1 "Century Gothic","Segoe UI",Arial,sans-serif;margin:0;padding:16px 0 8px;border-top:1px solid #D9D9D9}
+  section:first-child h2{border-top:2px solid #111}
+  .list{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin:0 0 10px}
+  .list.one{grid-template-columns:1fr}
+  button{font:inherit;color:inherit;background:none;border:0;border-radius:3px;margin:0;padding:6px 6px 6px 0;width:100%;
+    display:flex;align-items:baseline;gap:8px;text-align:left;cursor:pointer}
+  button:hover{background:#F1F1F1}
+  button:focus-visible{outline:2px solid #F0461E;outline-offset:1px}
+  button:active{background:#E6E6E6}
+  button i{flex:0 0 34px;font:700 12px/1.35 "Century Gothic","Segoe UI",Arial,sans-serif;color:#F0461E;font-style:normal;padding-left:6px;white-space:nowrap}
+  button.wide{padding:9px 12px;background:#111;color:#fff;justify-content:center;font-weight:700}
+  button.wide:hover{background:#F0461E}
+  button.plain{padding:8px 12px;border:1px solid #111;justify-content:center}
+  p.note{margin:6px 0 12px;color:#5F5F5F;font-size:12.5px}
+  .status{position:fixed;left:0;right:0;bottom:0;padding:10px 16px;font-size:13px;background:#fff;border-top:1px solid #D9D9D9;min-height:0}
+  .status:empty{display:none}
+  .status.error{background:#111;color:#fff;border-top-color:#111}
+  .status.ok{border-top:2px solid #F0461E}
+  small{display:block;color:#5F5F5F;font-size:12px;padding:14px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224" role="img" aria-label="vdp"><g fill="#F0461E"><path d="M0 62H27.84L49 105.18L70.16 62H98L54.28 162H43.72Z"/><g transform="translate(100 0)"><path fill-rule="evenodd" d="M0 112a50 50 0 1 0 100 0a50 50 0 1 0 -100 0ZM24 112a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z"/><path d="M76 0h24v162h-24Z"/></g><g transform="translate(220 0)"><path fill-rule="evenodd" d="M0 112a50 50 0 1 0 100 0a50 50 0 1 0 -100 0ZM24 112a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z"/><path d="M0 62h24v162h-24Z"/></g></g></svg>
+  <span>for Word</span>
+</header>
+<main>
+  <section>
+    <h2>New document</h2>
+    <div class="list one"><button class="wide" data-run="newDeed">Deed or agreement</button></div>
+  </section>
+
+  <section>
+    <h2>Clause levels</h2>
+    <div class="list">
+      <button data-run="level1"><i>1</i>Level 1</button>
+      <button data-run="subheading"><i>Aa</i>Subheading</button>
+      <button data-run="level2"><i>1.1</i>Level 2</button>
+      <button data-run="body1"><i>&para;</i>Body 1</button>
+      <button data-run="level3"><i>(a)</i>Level 3</button>
+      <button data-run="body2"><i>&para;</i>Body 2</button>
+      <button data-run="level4"><i>(i)</i>Level 4</button>
+      <button data-run="body3"><i>&para;</i>Body 3</button>
+      <button data-run="level5"><i>A.</i>Level 5</button>
+      <button data-run="body4"><i>&para;</i>Body 4</button>
+      <button data-run="body"><i>&para;</i>Body, no indent</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Structure</h2>
+    <div class="list">
+      <button data-run="section"><i>&sect;</i>Section</button>
+      <button data-run="label"><i>ab</i>Label</button>
+      <button data-run="party"><i>1</i>Party</button>
+      <button data-run="recital"><i>A</i>Recital</button>
+      <button data-run="schedule"><i>S1</i>Schedule</button>
+      <button data-run="annexure"><i>A</i>Annexure</button>
+      <button data-run="schedule1"><i>1</i>Schedule level 1</button>
+      <button data-run="schedule2"><i>(a)</i>Schedule level 2</button>
+      <button data-run="schedule3"><i>(i)</i>Schedule level 3</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Definitions and text</h2>
+    <div class="list">
+      <button data-run="definition"><i>D</i>Definition</button>
+      <button data-run="definedTerm"><i>B</i>Defined term</button>
+      <button data-run="definitionA"><i>(a)</i>Definition (a)</button>
+      <button data-run="placeholder"><i>[ ]</i>Placeholder</button>
+      <button data-run="definitionI"><i>(i)</i>Definition (i)</button>
+      <button data-run="table"><i>&#9638;</i>Table</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Contents and fields</h2>
+    <div class="list one">
+      <button data-run="contents1"><i>1</i>Contents: Level 1 only</button>
+      <button data-run="contents2"><i>1+</i>Contents: Level 1 and subheadings</button>
+      <button data-run="updateFields"><i>&#8635;</i>Update contents, header and footer</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Other documents</h2>
+    <p class="note">For a document that was not started from a VDP master. Try it on a copy first.</p>
+    <div class="list one"><button class="plain" data-run="addStyles">Add VDP styles to this document</button></div>
+    <small>VDP for Word <span id="version"></span></small>
+  </section>
+</main>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+<script src="templates.js"></script>
+<script src="vdp.js"></script>
+</body>
+</html>
