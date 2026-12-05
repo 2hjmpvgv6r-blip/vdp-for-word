@@ -1,8 +1,8 @@
-/* VDP for Word 1.0.0. Van Der Peet Legal. */
+/* VDP for Word 1.0.1. Van Der Peet Legal. */
 (function () {
   "use strict";
 
-  var VERSION = "1.0.0";
+  var VERSION = "1.0.1";
   var YELLOW = "#FFFF00";
   var PROBE_STYLE = "VDP Level 2";
   var TOC_SWITCHES = '\\h \\z \\t "VDP Section,5,VDP Schedule,3,VDP Annexure,4" \\n 4-4';
