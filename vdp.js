@@ -1,8 +1,8 @@
-/* VDP for Word 1.0.1. Van Der Peet Legal. */
+/* VDP for Word 1.1.0. Van Der Peet Legal. */
 (function () {
   "use strict";
 
-  var VERSION = "1.0.1";
+  var VERSION = "1.1.0";
   var YELLOW = "#FFFF00";
   var PROBE_STYLE = "VDP Level 2";
   var TOC_SWITCHES = '\\h \\z \\t "VDP Section,5,VDP Schedule,3,VDP Annexure,4" \\n 4-4';
@@ -44,6 +44,18 @@
   // ------------------------------------------------------------------ helpers
   function supports(version) {
     try { return Office.context.requirements.isSetSupported("WordApi", version); } catch (e) { return false; }
+  }
+
+  // Word on Windows and Mac can edit a new document before it opens; Word on the web cannot.
+  function canEditNewDocument() {
+    try { return Office.context.requirements.isSetSupported("WordApiHiddenDocument", "1.3"); } catch (e) { return false; }
+  }
+
+  // Today's date as the firm writes it: 8 December 2026.
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function today() {
+    var d = new Date();
+    return d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
   }
 
   function Friendly(message) { this.message = message; this.friendly = true; }
@@ -99,11 +111,19 @@
     });
   }
 
-  function newDocument(key) {
+  function newDocument(key, fillDate) {
     return run(async function (context) {
       var file = window.VDP_TEMPLATES && window.VDP_TEMPLATES[key];
       if (!file) throw new Friendly("That master is not included in this version.");
-      context.application.createDocument(file).open();
+      var doc = context.application.createDocument(file);
+      if (fillDate && canEditNewDocument()) {
+        // The letter's [date] placeholder becomes today's date as plain text, so it never changes after the letter is sent.
+        var hits = doc.body.search("[date]", { matchCase: true });
+        hits.load("items");
+        await context.sync();
+        if (hits.items.length) hits.items[0].insertText(today(), "Replace").font.highlightColor = null;
+      }
+      doc.open();
       await context.sync();
     });
   }
@@ -217,6 +237,7 @@
   // ------------------------------------------------------------------ registry
   var ACTIONS = {
     newDeed: function () { return newDocument("deed"); },
+    newLetter: function () { return newDocument("letter", true); },
     contents1: function () { return contents(1); },
     contents2: function () { return contents(2); },
     updateFields: updateFields,
