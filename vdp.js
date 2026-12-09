@@ -1,11 +1,13 @@
-/* VDP for Word 1.1.0. Van Der Peet Legal. */
+/* VDP for Word 1.2.0. Van Der Peet Legal. */
 (function () {
   "use strict";
 
-  var VERSION = "1.1.0";
+  var VERSION = "1.2.0";
   var YELLOW = "#FFFF00";
   var PROBE_STYLE = "VDP Level 2";
   var TOC_SWITCHES = '\\h \\z \\t "VDP Section,5,VDP Schedule,3,VDP Annexure,4" \\n 4-4';
+  // The letter master's date placeholder, exactly as it is stored in word/document.xml.
+  var DATE_RUN = '<w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t xml:space="preserve">[date]</w:t></w:r>';
 
   // Paragraph styles. builtIn = Word's own style (restyled in the VDP master); name = VDP style.
   var STYLES = {
@@ -20,6 +22,8 @@
     body2: { name: "VDP Body 2" },
     body3: { name: "VDP Body 3" },
     body4: { name: "VDP Body 4" },
+    letterA: { name: "VDP Letter (a)" },
+    letterI: { name: "VDP Letter (i)" },
     section: { name: "VDP Section" },
     label: { name: "VDP Section Label" },
     party: { name: "VDP Party" },
@@ -46,12 +50,7 @@
     try { return Office.context.requirements.isSetSupported("WordApi", version); } catch (e) { return false; }
   }
 
-  // Word on Windows and Mac can edit a new document before it opens; Word on the web cannot.
-  function canEditNewDocument() {
-    try { return Office.context.requirements.isSetSupported("WordApiHiddenDocument", "1.3"); } catch (e) { return false; }
-  }
-
-  // Today's date as the firm writes it: 8 December 2026.
+  // Today's date as the firm writes it: 9 December 2026.
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   function today() {
     var d = new Date();
@@ -67,6 +66,10 @@
     el.className = text ? (isError ? "status error" : "status ok") : "status";
   }
 
+  function showPanel() {
+    try { if (Office.addin && Office.addin.showAsTaskpane) Office.addin.showAsTaskpane(); } catch (e) { /* panel not available */ }
+  }
+
   function report(error) {
     var message;
     if (error && error.friendly) message = error.message;
@@ -74,7 +77,7 @@
     else message = "Word could not do that here. " + ((error && error.message) || "");
     setStatus(message, true);
     // Ribbon buttons have no place to show a message, so open the panel.
-    try { if (Office.addin && Office.addin.showAsTaskpane) Office.addin.showAsTaskpane(); } catch (e) { /* panel not available */ }
+    showPanel();
   }
 
   // Runs one batch against the document. Never rejects: failures go to the status line.
@@ -83,22 +86,82 @@
     return Word.run(task).then(function () { if (done) setStatus(done, false); }, report);
   }
 
-  // Stops a button from half-working in a document that was not started from a VDP master.
-  async function requireVdpStyles(context) {
+  // Stops a button from half-working in a document that does not have the style it needs.
+  async function requireStyle(context, name) {
     if (!supports("1.5")) return;
-    var probe = context.document.getStyles().getByNameOrNullObject(PROBE_STYLE);
+    var styles = context.document.getStyles();
+    var probe = styles.getByNameOrNullObject(PROBE_STYLE);
+    var style = name === PROBE_STYLE ? probe : styles.getByNameOrNullObject(name);
     probe.load("nameLocal");
+    style.load("nameLocal");
     await context.sync();
     if (probe.isNullObject) {
-      throw new Friendly("This document does not have the VDP styles. Start from New deed, or use Add VDP styles in the panel.");
+      throw new Friendly("This document does not have the VDP styles. Start from New deed or New letter, or use Add VDP styles in the panel.");
     }
+    if (style.isNullObject) {
+      // A document started before this style was added to the masters.
+      throw new Friendly("This document does not have the " + name + " style. Use Add VDP styles in the panel, or start from New deed or New letter.");
+    }
+  }
+  function requireVdpStyles(context) { return requireStyle(context, PROBE_STYLE); }
+
+  // ------------------------------------------------------------------ zip (for the dated letter)
+  // A .docx is a zip. The dated letter is written as a plain zip (no compression) from the master's parts.
+  var CRC_TABLE = null;
+  function crc32(bytes) {
+    if (!CRC_TABLE) {
+      CRC_TABLE = [];
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes.charCodeAt(i)) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function u16(n) { return String.fromCharCode(n & 0xFF, (n >>> 8) & 0xFF); }
+  function u32(n) { return String.fromCharCode(n & 0xFF, (n >>> 8) & 0xFF, (n >>> 16) & 0xFF, (n >>> 24) & 0xFF); }
+
+  // files: [[name, bytes as a binary string]]. Returns the zip as base64.
+  function zipBase64(files) {
+    var out = [], central = [], offset = 0;
+    files.forEach(function (file) {
+      var name = file[0], data = file[1], crc = crc32(data);
+      // version 2.0, no flags, stored, 1 January 1980 00:00, crc, sizes, name length
+      var common = u16(20) + u16(0) + u16(0) + u16(0) + u16(0x21) + u32(crc) + u32(data.length) + u32(data.length) + u16(name.length);
+      var local = "PK\x03\x04" + common + u16(0) + name;
+      central.push("PK\x01\x02" + u16(20) + common + u16(0) + u16(0) + u16(0) + u16(0) + u32(0) + u32(offset) + name);
+      out.push(local, data);
+      offset += local.length + data.length;
+    });
+    var directory = central.join("");
+    out.push(directory, "PK\x05\x06" + u16(0) + u16(0) + u16(files.length) + u16(files.length) + u32(directory.length) + u32(offset) + u16(0));
+    return btoa(out.join(""));
+  }
+
+  // The letter master with [date] replaced by dateText as plain text, so the date never changes after the letter is sent.
+  function datedLetter(dateText) {
+    var parts = window.VDP_TEMPLATES && window.VDP_TEMPLATES.letterParts;
+    if (!parts) return null;
+    var dated = false;
+    var files = parts.map(function (part) {
+      var data = atob(part[1]);
+      if (part[0] === "word/document.xml" && data.indexOf(DATE_RUN) >= 0) {
+        data = data.replace(DATE_RUN, function () { return '<w:r><w:t xml:space="preserve">' + dateText + "</w:t></w:r>"; });
+        dated = true;
+      }
+      return [part[0], data];
+    });
+    return dated ? zipBase64(files) : null;
   }
 
   // ------------------------------------------------------------------ actions
   function applyStyle(key) {
     var spec = STYLES[key];
     return run(async function (context) {
-      await requireVdpStyles(context);
+      await requireStyle(context, spec.name || PROBE_STYLE);
       var paragraphs = context.document.getSelection().paragraphs;
       paragraphs.load("items/text");
       await context.sync();
@@ -111,21 +174,25 @@
     });
   }
 
-  function newDocument(key, fillDate) {
+  function newDocument(key) {
     return run(async function (context) {
       var file = window.VDP_TEMPLATES && window.VDP_TEMPLATES[key];
       if (!file) throw new Friendly("That master is not included in this version.");
-      var doc = context.application.createDocument(file);
-      if (fillDate && canEditNewDocument()) {
-        // The letter's [date] placeholder becomes today's date as plain text, so it never changes after the letter is sent.
-        var hits = doc.body.search("[date]", { matchCase: true });
-        hits.load("items");
-        await context.sync();
-        if (hits.items.length) hits.items[0].insertText(today(), "Replace").font.highlightColor = null;
-      }
-      doc.open();
+      context.application.createDocument(file).open();
       await context.sync();
     });
+  }
+
+  // Opens a letter dated today. If the dated copy cannot be made or opened, the master opens with [date] to type.
+  function newLetter() {
+    var dated = null;
+    try { dated = datedLetter(today()); } catch (e) { dated = null; }
+    if (!dated) return newDocument("letter");
+    setStatus("", false);
+    return Word.run(async function (context) {
+      context.application.createDocument(dated).open();
+      await context.sync();
+    }).then(null, function () { return newDocument("letter"); });
   }
 
   function definedTerm() {
@@ -223,10 +290,41 @@
     }, "Fields updated.");
   }
 
+  // Cross-references (Insert > Cross-reference) keep their old numbers until they are updated.
+  // Updates them all, then selects the first one whose text has been deleted.
+  function crossReferences() {
+    return run(async function (context) {
+      if (!supports("1.5")) throw new Friendly("This version of Word cannot update cross-references from a button. Press Ctrl+A, then F9.");
+      var refs = context.document.body.fields.getByTypes(["Ref", "PageRef", "NoteRef"]);
+      refs.load("items/code");
+      await context.sync();
+      // Page numbers inside the contents belong to the contents: Update refreshes those.
+      var items = refs.items.filter(function (f) { return !/_Toc\d/.test(f.code || ""); });
+      if (!items.length) { setStatus("This document has no cross-references.", false); return; }
+      items.forEach(function (f) { f.updateResult(); });
+      await context.sync();
+      items.forEach(function (f) { f.result.load("text"); });
+      await context.sync();
+      var broken = items.filter(function (f) { return /^\s*Error!/.test(f.result.text || ""); });
+      if (broken.length) {
+        broken[0].select();
+        await context.sync();
+        throw new Friendly(broken.length === 1
+          ? "Cross-references updated, but 1 points to text that was deleted. It is selected: delete it, or insert it again from Insert > Cross-reference."
+          : "Cross-references updated, but " + broken.length + " point to text that was deleted. The first is selected: delete it, or insert it again from Insert > Cross-reference.");
+      }
+      setStatus(items.length === 1 ? "1 cross-reference updated." : items.length + " cross-references updated.", false);
+    });
+  }
+
   function addStyles() {
     return run(async function (context) {
-      if (!supports("1.6")) throw new Friendly("This version of Word cannot import styles. Start from New deed instead.");
-      var file = window.VDP_TEMPLATES && window.VDP_TEMPLATES.deed;
+      if (!supports("1.6")) throw new Friendly("This version of Word cannot import styles. Start from New deed or New letter instead.");
+      // A letter takes its styles from the letter master (Heading 1 at body size); anything else from the deed master.
+      var letter = context.document.getStyles().getByNameOrNullObject("VDP Letter Subject");
+      letter.load("nameLocal");
+      await context.sync();
+      var file = window.VDP_TEMPLATES && window.VDP_TEMPLATES[letter.isNullObject ? "deed" : "letter"];
       var styles = context.application.retrieveStylesFromBase64(file);
       await context.sync();
       context.document.importStylesFromJson(styles.value);
@@ -237,10 +335,11 @@
   // ------------------------------------------------------------------ registry
   var ACTIONS = {
     newDeed: function () { return newDocument("deed"); },
-    newLetter: function () { return newDocument("letter", true); },
+    newLetter: newLetter,
     contents1: function () { return contents(1); },
     contents2: function () { return contents(2); },
     updateFields: updateFields,
+    crossRefs: crossReferences,
     definedTerm: definedTerm,
     placeholder: placeholder,
     table: table,
@@ -271,5 +370,5 @@
     if (version) version.textContent = VERSION;
   });
 
-  window.VDP = { actions: ACTIONS, version: VERSION };
+  window.VDP = { actions: ACTIONS, version: VERSION, datedLetter: datedLetter };
 })();
