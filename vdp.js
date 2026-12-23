@@ -1,11 +1,12 @@
-/* VDP for Word 1.2.1. Van Der Peet Legal. */
+/* VDP for Word 1.3.0. Van Der Peet Legal. */
 (function () {
   "use strict";
 
-  var VERSION = "1.2.1";
+  var VERSION = "1.3.0";
   var YELLOW = "#FFFF00";
   var PROBE_STYLE = "VDP Level 2";
-  var TOC_SWITCHES = '\\h \\z \\t "VDP Section,5,VDP Schedule,3,VDP Annexure,4" \\n 4-4';
+  // Numbered Level 2 headings (1.1 Definitions) in documents built from the firm's precedents.
+  var LEVEL2_HEADING = "VDP Level 2 Heading";
   // The letter master's date placeholder, exactly as it is stored in word/document.xml.
   var DATE_RUN = '<w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t xml:space="preserve">[date]</w:t></w:r>';
 
@@ -247,29 +248,49 @@
     });
   }
 
-  // depth 1 = Level 1 headings only; depth 2 = Level 1 headings and subheadings.
+  // The contents field. Level 1 only, or Level 1 with Level 2 headings and subheadings.
+  // Page numbers are left off annexures (level 4), whose pages carry none.
+  function contentsCode(depth, hasLevel2Heading) {
+    var custom = "VDP Section,5,VDP Schedule,3,VDP Annexure,4" + (depth > 1 && hasLevel2Heading ? "," + LEVEL2_HEADING + ",6" : "");
+    return '\\o "1-' + depth + '" \\h \\z \\t "' + custom + '" \\n 4-4';
+  }
+
+  function onTheWeb() {
+    try { return Office.context.platform === Office.PlatformType.OfficeOnline; } catch (e) { return false; }
+  }
+
   function contents(depth) {
     return run(async function (context) {
+      if (onTheWeb()) throw new Friendly("Word on the web cannot rebuild a contents page. Open the document in the Word desktop app and use this button there.");
       if (!supports("1.5")) throw new Friendly("This version of Word cannot change the contents from a button. Right-click the contents and choose Update Field.");
       await requireVdpStyles(context);
+      var level2 = context.document.getStyles().getByNameOrNullObject(LEVEL2_HEADING);
+      level2.load("nameLocal");
       var tocs = context.document.body.fields.getByTypes(["TOC"]);
       tocs.load("items/code");
       await context.sync();
-      var outline = '\\o "1-' + depth + '"';
+      var code = contentsCode(depth, !level2.isNullObject);
+      var field;
       if (tocs.items.length) {
-        var field = tocs.items[0];
-        var code = field.code || "";
-        field.code = /\\o\s*"\d-\d"/.test(code) ? code.replace(/\\o\s*"\d-\d"/, outline) : " TOC " + outline + " " + TOC_SWITCHES + " ";
+        // Rewrite the whole code: switches left from another setting would keep Level 2 headings in, or out.
+        field = tocs.items[0];
+        field.code = " TOC " + code + " ";
         field.updateResult();
       } else {
-        context.document.getSelection().insertField("Replace", "TOC", outline + " " + TOC_SWITCHES, false);
+        field = context.document.getSelection().insertField("Replace", "TOC", code, false);
       }
       await context.sync();
-    }, depth === 1 ? "Contents now shows Level 1 headings." : "Contents now shows Level 1 headings and subheadings.");
+      field.result.load("text");
+      await context.sync();
+      if (/^\s*Error!/.test(field.result.text || "")) {
+        throw new Friendly("Word found no headings for the contents. Apply the clause levels first, then try again.");
+      }
+    }, depth === 1 ? "Contents now shows Level 1 headings." : "Contents now shows Level 1 headings, Level 2 headings and subheadings.");
   }
 
   function updateFields() {
     return run(async function (context) {
+      if (onTheWeb()) throw new Friendly("Word on the web cannot update the contents. Open the document in the Word desktop app and use this button there.");
       if (!supports("1.5")) throw new Friendly("This version of Word cannot update fields from a button. Press Ctrl+A, then F9.");
       var sections = context.document.sections;
       sections.load("items");
@@ -370,5 +391,5 @@
     if (version) version.textContent = VERSION;
   });
 
-  window.VDP = { actions: ACTIONS, version: VERSION, datedLetter: datedLetter };
+  window.VDP = { actions: ACTIONS, version: VERSION, datedLetter: datedLetter, contentsCode: contentsCode };
 })();
